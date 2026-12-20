@@ -1,0 +1,95 @@
+{
+  "name": "rxdb-paymos",
+  "version": "1.0.0",
+  "description": "Zero-runtime-dependency TypeScript RxDB local-first POS & invoice sync plugin, monotonic conflict handler, and Node.js HMAC-SHA256 replication/webhook server for Paymos custodial crypto payment processing.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Alex Volkov <alex@paymos.io>",
+  "homepage": "https://paymos.io/docs/overview",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Paymos-labs/rxdb-paymos.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Paymos-labs/rxdb-paymos/issues"
+  },
+  "keywords": [
+    "rxdb",
+    "rxdb-plugin",
+    "local-first",
+    "offline-first",
+    "pos",
+    "replication",
+    "paymos",
+    "crypto-payments",
+    "stablecoins",
+    "usdt",
+    "usdc",
+    "xaut",
+    "hmac-sha256",
+    "rfc9457",
+    "webhooks",
+    "typescript",
+    "zero-dependency"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "sideEffects": false,
+  "main": "./dist/cjs/index.cjs",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.cts",
+        "default": "./dist/cjs/index.cjs"
+      }
+    },
+    "./server": {
+      "import": {
+        "types": "./dist/esm/server.d.ts",
+        "default": "./dist/esm/server.js"
+      },
+      "require": {
+        "types": "./dist/cjs/server.d.cts",
+        "default": "./dist/cjs/server.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "clean": "node -e \"import('node:fs').then((fs) => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "node scripts/build.mjs",
+    "test": "node --test",
+    "prepack": "npm run typecheck && npm run build && npm test"
+  },
+  "peerDependencies": {
+    "rxdb": ">=15.0.0 <18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "rxdb": {
+      "optional": true
+    }
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

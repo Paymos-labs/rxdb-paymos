@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Build, Test & Pack (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node-version: [20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Install dependencies
+        run: npm ci --omit=peer
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build dual ESM and CJS bundles
+        run: npm run build
+
+      - name: Run unit, conformance, browser-safety, replication, redactor, and packaging tests
+        run: npm test
+
+      - name: Inspect npm tarball contents
+        run: npm pack --dry-run
