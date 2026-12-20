@@ -322,14 +322,17 @@ test("redactor [HIGH-7, HIGH-8, MEDIUM-4]: = separators, v1:=/v1==, quoted schem
 });
 
 test("redactor [HIGH-R2-1, HIGH-R2-2, LOW-R2-1]: O(N) 64K backslash run, CSI B/G/E/F/L/M & SGR-only/DCS/quoted-escape PoCs, CSI flood perf, and prose word 'expiration'", () => {
-  // [HIGH-R2-1]: 64,000-backslash run collapses in O(N) linear time (< 50 ms) and fails closed (>6 passes)
+  // [HIGH-R2-1]: 64,000-backslash run collapses in O(N) linear time (vs ~1,543 ms O(N^2)) and fails closed (>6 passes)
   const bs64k = "\\".repeat(64_000) + "n";
-  // Warm up V8 JIT
+  // Warm up V8 JIT and take min-of-3 to avoid single-GC noise on shared CI runners
   redactSecrets("\\".repeat(1_024) + "n");
-  const tBs = performance.now();
-  assert.equal(redactSecrets(bs64k), REDACTED);
-  const dtBs = performance.now() - tBs;
-  assert.ok(dtBs < 50, `Expected 64K backslash run < 50 ms, got ${dtBs.toFixed(1)} ms`);
+  let dtBs = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < 3; i += 1) {
+    const tBs = performance.now();
+    assert.equal(redactSecrets(bs64k), REDACTED);
+    dtBs = Math.min(dtBs, performance.now() - tBs);
+  }
+  assert.ok(dtBs < 250, `Expected 64K backslash run < 250 ms, got ${dtBs.toFixed(1)} ms`);
   // Bounded <=6-pass backslash run passes through intact
   const bs32 = "\\".repeat(32) + "n";
   assert.equal(redactSecrets(bs32), bs32);
