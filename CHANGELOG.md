@@ -2,6 +2,12 @@
 
 All notable changes to `rxdb-paymos` are documented in this file.
 
+## [Unreleased]
+
+## [1.0.1] - 2027-01-01
+
+- fix(plugins): add missing CIs, restore 4 PyPI auto-triggers, harden 21 lockfile-less JS/TS workflows
+
 ## [1.0.0] - 2026-12-20
 
 ### Added
