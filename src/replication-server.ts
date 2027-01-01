@@ -152,10 +152,12 @@ export interface PaymosReplicationServerOptions {
    */
   readonly basePath?: string | undefined;
   /**
-   * Optional POS operator / session auth hook run BEFORE `/pull/*` and `/push/*` routes.
-   * Webhook deliveries authenticate strictly via `X-Webhook-Signature` instead.
+   * Mandatory fail-closed POS operator / session auth hook run BEFORE `/pull/*` and `/push/*` routes.
+   * Must return strict `true` (or resolve to `true`); any other value or thrown error fails closed
+   * with RFC 9457 `401 Unauthorized`.
+   * Webhook deliveries (`/webhooks/paymos`) authenticate strictly via `X-Webhook-Signature` instead.
    */
-  readonly authenticate?: ((request: ReplicationRequestInput) => boolean | Promise<boolean>) | undefined;
+  readonly authenticate: (request: ReplicationRequestInput) => boolean | Promise<boolean>;
   /** Whether `/pull/*` refreshes upstream Paymos endpoints before slicing checkpoints (default: `true`). */
   readonly syncUpstreamOnPull?: boolean | undefined;
   /** Maximum incoming request body bytes (default & hard cap: 1 MiB). */
@@ -1477,6 +1479,11 @@ export function createPaymosReplicationServer(
   if (keyPair.scope !== "payment") {
     throw new RangeError(
       "createPaymosReplicationServer requires a Paymos Payment key (pk_live_* or pk_test_*) paired with sk_live_* / sk_test_*.",
+    );
+  }
+  if (typeof options.authenticate !== "function") {
+    throw new RangeError(
+      "createPaymosReplicationServer requires an authenticate(request) callback function (fail-closed).",
     );
   }
 
@@ -2909,24 +2916,22 @@ export function createPaymosReplicationServer(
       );
     }
 
-    // POS operator authentication gate for pull & push routes
-    if (authenticate) {
-      let authorized = false;
-      try {
-        authorized = (await authenticate(input)) === true;
-      } catch {
-        authorized = false;
-      }
-      if (!authorized) {
-        return toProblemOutput(
-          buildProblemDetailsHttpResponse({
-            status: 401,
-            code: "unauthorized",
-            title: "Unauthorized",
-            detail: "Authentication is required to access Paymos RxDB replication endpoints.",
-          }),
-        );
-      }
+    // Mandatory fail-closed POS operator authentication gate for pull & push routes
+    let authorized = false;
+    try {
+      authorized = typeof authenticate === "function" && (await authenticate(input)) === true;
+    } catch {
+      authorized = false;
+    }
+    if (!authorized) {
+      return toProblemOutput(
+        buildProblemDetailsHttpResponse({
+          status: 401,
+          code: "unauthorized",
+          title: "Unauthorized",
+          detail: "Authentication is required to access Paymos RxDB replication endpoints.",
+        }),
+      );
     }
 
     if (input.method !== routeSpec.method) {

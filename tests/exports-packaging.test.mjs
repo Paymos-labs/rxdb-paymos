@@ -255,7 +255,7 @@ test("packaging: standalone browser (types:[]) and server TypeScript consumers c
         '  signPaymosRequest,',
         '  verifyWebhookHttpRequest,',
         '} from "rxdb-paymos/server";',
-        'export const syncServer = createPaymosReplicationServer({ apiKey: "pk_test_1", apiSecret: "sk_test_1", webhookSecret: "whsec_demo" });',
+        'export const syncServer = createPaymosReplicationServer({ apiKey: "pk_test_1", apiSecret: "sk_test_1", webhookSecret: "whsec_demo", authenticate: () => true });',
         'export const signed = signPaymosRequest({ apiKey: "pk_test_1", apiSecret: "sk_test_1", timestamp: 1700000000, method: "GET", path: "/v1/invoices" });',
         'export const webhookCheck = verifyWebhookHttpRequest({ method: "POST", headers: {}, rawBody: "{}", secret: "whsec_demo" });',
       ].join("\n"),

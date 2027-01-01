@@ -1,6 +1,6 @@
 {
   "source_repository": "Paymos-labs/paymos",
   "source_path": "plugins/rxdb-paymos",
-  "source_commit": "d0b821b77816f90a63f54ddd3b5d2e6b18e6b221",
-  "version": "1.0.1"
+  "source_commit": "520eb4d088cf2bb4fed22756ec728cd70ad84d68",
+  "version": "1.0.2"
 }

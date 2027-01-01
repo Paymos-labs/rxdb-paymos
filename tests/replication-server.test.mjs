@@ -34,35 +34,40 @@ async function startMockPaymosUpstream(handler) {
   };
 }
 
-test("replication-server: enforces key prefixes (sk_* only, never rs_*/rk_*/wgt_*) and strict allowLoopbackHttp", () => {
+test("replication-server: enforces key prefixes (sk_* only, never rs_*/rk_*/wgt_*), mandatory authenticate, and strict allowLoopbackHttp", () => {
   assert.throws(() =>
     createPaymosReplicationServer({
       apiKey: "pk_test_1",
       apiSecret: "rs_test_1",
+      authenticate: () => true,
     }),
   );
   assert.throws(() =>
     createPaymosReplicationServer({
       apiKey: "rk_test_1",
       apiSecret: "sk_test_1",
+      authenticate: () => true,
     }),
   );
   assert.throws(() =>
     createPaymosReplicationServer({
       apiKey: "wgt_test_1",
       apiSecret: "sk_test_1",
+      authenticate: () => true,
     }),
   );
   assert.throws(() =>
     createPaymosReplicationServer({
       apiKey: "pk_live_1",
       apiSecret: "sk_test_1",
+      authenticate: () => true,
     }),
   );
   assert.throws(() =>
     createPaymosReplicationServer({
       apiKey: TEST_API_KEY,
       apiSecret: TEST_API_SECRET,
+      authenticate: () => true,
       baseUrl: "http://127.0.0.1:9999",
     }),
   );
@@ -70,9 +75,37 @@ test("replication-server: enforces key prefixes (sk_* only, never rs_*/rk_*/wgt_
     createPaymosReplicationServer({
       apiKey: TEST_API_KEY,
       apiSecret: TEST_API_SECRET,
+      authenticate: () => true,
       baseUrl: "http://127.0.0.1:9999",
       allowLoopbackHttp: "true",
     }),
+  );
+  // Fail-closed: omitting authenticate or passing non-function throws RangeError immediately
+  assert.throws(
+    () =>
+      createPaymosReplicationServer({
+        apiKey: TEST_API_KEY,
+        apiSecret: TEST_API_SECRET,
+      }),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      createPaymosReplicationServer({
+        apiKey: TEST_API_KEY,
+        apiSecret: TEST_API_SECRET,
+        authenticate: null,
+      }),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      createPaymosReplicationServer({
+        apiKey: TEST_API_KEY,
+        apiSecret: TEST_API_SECRET,
+        authenticate: "yes",
+      }),
+    RangeError,
   );
 });
 
@@ -170,6 +203,7 @@ test("replication-server: signs upstream calls, strips client Authorization/Cook
       baseUrl: upstream.baseUrl,
       allowLoopbackHttp: true,
       basePath: "/api/rxdb",
+      authenticate: () => true,
       nowSeconds: () => 1700000050,
     });
 
@@ -328,6 +362,7 @@ test("replication-server: dual-secret webhook updates checkpoints and keeps term
     webhookSecret: PRIMARY_WHSEC,
     secondaryWebhookSecret: SECONDARY_WHSEC,
     syncUpstreamOnPull: false,
+    authenticate: () => true,
     nowSeconds: () => 1700000100,
   });
 
@@ -457,6 +492,7 @@ test("replication-server [CRITICAL-1]: blocks cross-partition ?is_test= exfiltra
     apiKey: TEST_API_KEY,
     apiSecret: TEST_API_SECRET,
     syncUpstreamOnPull: false,
+    authenticate: () => true,
     store: sharedStore,
   });
 
@@ -502,6 +538,7 @@ test("replication-server [HIGH-1, MEDIUM-1, LOW-1, LOW-3]: crash resilience, ups
     apiKey: TEST_API_KEY,
     apiSecret: TEST_API_SECRET,
     webhookSecret: PRIMARY_WHSEC,
+    authenticate: () => true,
     nowSeconds: () => 1700000100,
     fetch: async (url) => {
       if (upstreamMode === "stream_error") {
@@ -653,6 +690,7 @@ test("replication-server [HIGH-1, MEDIUM-1, LOW-1, LOW-3]: crash resilience, ups
     apiKey: TEST_API_KEY,
     apiSecret: TEST_API_SECRET,
     syncUpstreamOnPull: false,
+    authenticate: () => true,
     store: crashingStore,
   });
   const webCrashRes = await crashServer.handleWebRequest(
@@ -671,6 +709,7 @@ test("replication-server [HIGH-3, HIGH-4, MEDIUM-5]: URL traversal/absolute-form
     apiSecret: TEST_API_SECRET,
     webhookSecret: PRIMARY_WHSEC,
     syncUpstreamOnPull: false,
+    authenticate: () => true,
     maxRequestBytes: 256,
   });
 
@@ -800,6 +839,7 @@ test("replication-server [HIGH-6, HIGH-9, HIGH-10, LOW-4]: webhook validation, a
     apiSecret: TEST_API_SECRET,
     webhookSecret: PRIMARY_WHSEC,
     syncUpstreamOnPull: false,
+    authenticate: () => true,
     nowSeconds: () => 1700000100,
     async onWebhookEvent() {
       callbackCalls += 1;
@@ -998,4 +1038,89 @@ test("replication-server [HIGH-6, HIGH-9, HIGH-10, LOW-4]: webhook validation, a
     () => server.store.upsertPaymentChannel({ ...chNewer, is_test: false, updated_at: 1700000300 }),
     (err) => err instanceof PaymosPartitionMismatchError,
   );
+});
+
+test("security [Class 1]: replication-server fails closed on authenticate denial/throw without upstream calls while keeping signed webhooks working", async () => {
+  let upstreamCalls = 0;
+  const mockFetch = async () => {
+    upstreamCalls += 1;
+    return new Response(JSON.stringify({ items: [], next_cursor: null }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  for (const authFn of [
+    () => false,
+    async () => "truthy-string",
+    async () => {
+      throw new Error("session db down sk_test_NeverLeak999");
+    },
+  ]) {
+    const server = createPaymosReplicationServer({
+      apiKey: TEST_API_KEY,
+      apiSecret: TEST_API_SECRET,
+      webhookSecret: PRIMARY_WHSEC,
+      baseUrl: "http://127.0.0.1:1",
+      allowLoopbackHttp: true,
+      nowSeconds: () => 1700000100,
+      authenticate: authFn,
+      fetch: mockFetch,
+    });
+
+    const pullDenied = await server.handleReplicationRequest({
+      method: "GET",
+      url: "/pull/invoices?limit=10",
+      headers: {},
+    });
+    assert.equal(pullDenied.status, 401);
+    assert.equal(pullDenied.headers["Content-Type"], "application/problem+json; charset=utf-8");
+    assert.equal(pullDenied.headers["X-Content-Type-Options"], "nosniff");
+    assert.equal(pullDenied.headers["Cache-Control"], "no-store");
+    assert.equal(JSON.parse(pullDenied.body).code, "unauthorized");
+    assert.equal(pullDenied.body.includes("NeverLeak999"), false);
+    assert.equal(pullDenied.body.includes("session db down"), false);
+
+    const pushDenied = await server.handleWebRequest(
+      new Request("http://127.0.0.1/push/outbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: [] }),
+      }),
+    );
+    assert.equal(pushDenied.status, 401);
+    assert.equal((await pushDenied.json()).code, "unauthorized");
+    assert.equal(upstreamCalls, 0);
+  }
+
+  // Signed webhook delivery still authenticates strictly via X-Webhook-Signature even when authenticate returns false
+  const webhookServer = createPaymosReplicationServer({
+    apiKey: TEST_API_KEY,
+    apiSecret: TEST_API_SECRET,
+    webhookSecret: PRIMARY_WHSEC,
+    syncUpstreamOnPull: false,
+    nowSeconds: () => 1700000100,
+    authenticate: () => false,
+    fetch: mockFetch,
+  });
+  const whBody = JSON.stringify({
+    event_id: "evt_rxdb_auth_false_wh",
+    event_type: "invoice.paid",
+    version: 1,
+    occurred_at: 1700000100,
+    data: { invoice_id: "inv_wh_1", is_test: true },
+  });
+  const whSig = buildPaymosWebhookSignatureHeader({
+    secret: PRIMARY_WHSEC,
+    timestamp: 1700000100,
+    rawBody: whBody,
+  });
+  const whRes = await webhookServer.handleReplicationRequest({
+    method: "POST",
+    url: "/webhooks/paymos",
+    headers: { "Content-Type": "application/json", "X-Webhook-Signature": whSig },
+    body: whBody,
+  });
+  assert.equal(whRes.status, 200);
+  assert.equal(upstreamCalls, 0);
 });

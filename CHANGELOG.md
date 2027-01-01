@@ -4,6 +4,10 @@ All notable changes to `rxdb-paymos` are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.2] - 2027-01-01
+
+- fix(plugins): enforce fail-closed auth, refund/lock guards, and invoice ownership across 23 plugins
+
 ## [1.0.1] - 2027-01-01
 
 - fix(plugins): add missing CIs, restore 4 PyPI auto-triggers, harden 21 lockfile-less JS/TS workflows

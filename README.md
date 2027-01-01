@@ -21,7 +21,7 @@ Point-of-sale tablets, retail kiosks, and mobile cash registers frequently exper
      - `createPaymosPullHandler` and `createPaymosPushHandler` (plus `createPaymosOutboxPushHandler`) plug directly into `replicateRxCollection` from `rxdb/plugins/replication`.
      - Strictly refuses `apiKey`/`apiSecret` in browser options (`PaymosBrowserCredentialError`), blocks direct browser URLs to `api.paymos.io` / `checkout.paymos.io` / `pay.paymos.io` / `app.paymos.io`, validates `hosted_checkout_url` against canonical Paymos checkout origins, and parses RFC 9457 `ProblemDetails` errors redacted in linear `O(N)` time.
 2. **`rxdb-paymos/server` (Node.js Replication & Webhook Endpoint):**
-   - `createPaymosReplicationServer` exposes pull/push checkpoint endpoints (`/pull/invoices`, `/pull/payment-channels`, `/push/invoices`, `/push/outbox`) and a constant-time dual-secret `X-Webhook-Signature` endpoint (`/webhooks/paymos`) for both Web Fetch (`Request`/`Response`) and Node.js `http` (`IncomingMessage`/`ServerResponse`).
+   - `createPaymosReplicationServer` requires a mandatory fail-closed `authenticate(req)` callback at construction (throws `RangeError` if omitted) for `/pull/*` and `/push/*` checkpoint endpoints (`/pull/invoices`, `/pull/payment-channels`, `/push/invoices`, `/push/outbox`) and exposes a constant-time dual-secret `X-Webhook-Signature` endpoint (`/webhooks/paymos`) for both Web Fetch (`Request`/`Response`) and Node.js `http` (`IncomingMessage`/`ServerResponse`).
    - Signs upstream `/v1/invoices` and `/v1/payment-channels` calls on `https://api.paymos.io` with canonical HMAC-SHA256 (`Authorization: HMAC-SHA256 {api_key}:{base64_hmac}` and `X-Request-Timestamp`), accepting `sk_live_*` / `sk_test_*` signing secrets only.
    - Strictly strips client `Authorization`, `Cookie`, and `Host` headers, enforces 1 MiB streaming body caps, disables upstream redirects (`redirect: "manual"`), validates strict RFC 8259 JSON, and returns RFC 9457 `application/problem+json` errors with `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
@@ -140,6 +140,7 @@ const paymosSync = createPaymosReplicationServer({
   webhookSecret: process.env.PAYMOS_WEBHOOK_SECRET!, // primary whsec_*
   secondaryWebhookSecret: process.env.PAYMOS_WEBHOOK_PREV_SECRET, // optional rotation whsec_*
   basePath: "/api/paymos/rxdb",
+  // Mandatory fail-closed auth hook (must return strict true; throws RangeError if omitted):
   async authenticate(req) {
     // Verify your POS terminal session before serving /pull/* and /push/*
     return verifyPosSession(req.headers);
@@ -161,6 +162,10 @@ const paymosSync = createPaymosReplicationServer({
   apiSecret: process.env.PAYMOS_PAYMENT_SECRET!,
   webhookSecret: process.env.PAYMOS_WEBHOOK_SECRET!,
   basePath: "/api/paymos/rxdb",
+  // Mandatory fail-closed auth hook for /pull/* and /push/* (throws RangeError if omitted):
+  async authenticate(req) {
+    return verifyPosSession(req.headers);
+  },
 });
 
 http.createServer((req, res) => {

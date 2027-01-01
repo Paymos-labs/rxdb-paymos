@@ -1,6 +1,6 @@
 {
   "name": "rxdb-paymos",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Zero-runtime-dependency TypeScript RxDB local-first POS & invoice sync plugin, monotonic conflict handler, and Node.js HMAC-SHA256 replication/webhook server for Paymos custodial crypto payment processing.",
   "type": "module",
   "license": "MIT",
